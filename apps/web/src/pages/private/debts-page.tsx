@@ -17,6 +17,7 @@ import {
 import { PayDebtDialog } from "@/components/debts/pay-debt-dialog";
 import { DIRECTION_LABEL, debtLeft } from "@/components/debts/utils";
 import { Card } from "@/components/ui/card";
+import { CardHeader } from "@/components/ui/card-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorNote } from "@/components/ui/error-note";
 import { Page } from "@/components/ui/page";
@@ -56,7 +57,10 @@ export function DebtsPage() {
 	const receivable = sumLeft("owed_to_me");
 	const payable = sumLeft("i_owe");
 	const direction: DebtDirection = tab === "history" ? "owed_to_me" : tab;
-	const shown = list.filter((d) => d.direction === tab);
+	const settled = list.filter((d) => debtLeft(d) === 0);
+	const openList = list.filter((d) => debtLeft(d) > 0);
+	const shown = openList.filter((d) => d.direction === tab);
+	const historyCount = settled.length + suggestions.length;
 	const selected = list.find((d) => d.id === id);
 	const go = (search: { id?: string; tab?: DebtTab }) =>
 		navigate({ search: { tab, archived, ...search } });
@@ -113,30 +117,51 @@ export function DebtsPage() {
 					options={[
 						...(["owed_to_me", "i_owe"] as const).map((d) => ({
 							value: d as DebtTab,
-							label: `${DIRECTION_LABEL[d]} · ${list.filter((x) => x.direction === d).length}`,
+							label: `${DIRECTION_LABEL[d]} · ${openList.filter((x) => x.direction === d).length}`,
 						})),
-						{ value: "history", label: `Histórico · ${suggestions.length}` },
+						{ value: "history", label: `Histórico · ${historyCount}` },
 					]}
 				/>
 
 				{tab === "history" ? (
-					suggestions.length === 0 ? (
+					historyCount === 0 ? (
 						<EmptyState title="Nada no histórico">
-							Quando uma nota do Wallet tiver «pessoa → eu» ou «eu → pessoa», a
-							pessoa aparece aqui para converter em dívida.
+							As dívidas liquidadas aparecem aqui. Quando uma nota do Wallet
+							tiver «pessoa → eu» ou «eu → pessoa», a pessoa também aparece aqui
+							para converter em dívida.
 						</EmptyState>
 					) : (
-						<DebtSuggestions
-							suggestions={suggestions}
-							onConvert={(s) =>
-								setCreating({
-									person: s.person,
-									direction: s.direction,
-									amount: s.net,
-									note: `A partir de ${s.outCount + s.inCount} notas do Wallet`,
-								})
-							}
-						/>
+						<>
+							{settled.length > 0 ? (
+								<Card className="overflow-hidden">
+									<CardHeader
+										title="Liquidadas"
+										meta="dívidas já recebidas ou pagas"
+									/>
+									{settled.map((d) => (
+										<DebtRow
+											key={d.id}
+											debt={d}
+											selected={d.id === id}
+											onSelect={() => go({ id: d.id })}
+										/>
+									))}
+								</Card>
+							) : null}
+							{suggestions.length > 0 ? (
+								<DebtSuggestions
+									suggestions={suggestions}
+									onConvert={(s) =>
+										setCreating({
+											person: s.person,
+											direction: s.direction,
+											amount: s.net,
+											note: `A partir de ${s.outCount + s.inCount} notas do Wallet`,
+										})
+									}
+								/>
+							) : null}
+						</>
 					)
 				) : debts.isPending ? (
 					<Skeleton className="h-48" />
