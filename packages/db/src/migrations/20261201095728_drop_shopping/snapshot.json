@@ -1,0 +1,204 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "12eb7352-4057-4364-a815-ec780e5b9478",
+  "prevIds": [
+    "0e83d332-4353-4ef7-9049-2c4596bf5e85"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "shopping_items"
+      ],
+      "writes": [
+        "s|fk|public.shopping_items.shopping_items_list_id_shopping_lists_id_fkey",
+        "n|fk|public.shopping_items.shopping_items_list_id_shopping_lists_id_fkey",
+        "e|fk|public.shopping_items.shopping_items_list_id_shopping_lists_id_fkey",
+        "n|con|public.shopping_items.shopping_items_list_id_shopping_lists_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.shopping_items",
+        "n|sch|public",
+        "e|col|public.shopping_items.list_id"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "shopping_items"
+      ],
+      "writes": [
+        "s|tbl|public.shopping_items",
+        "n|tbl|public.shopping_items",
+        "e|tbl|public.shopping_items",
+        "n|rel|public.shopping_items",
+        "n|type|public.shopping_items"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "shopping_lists"
+      ],
+      "writes": [
+        "s|tbl|public.shopping_lists",
+        "n|tbl|public.shopping_lists",
+        "e|tbl|public.shopping_lists",
+        "n|rel|public.shopping_lists",
+        "n|type|public.shopping_lists"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"shopping_items\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"shopping_lists\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"list_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"quantity\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"unit_price\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"position\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"transaction_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_items\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"account_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"category_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"month_item_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"archived\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"shopping_lists\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"shopping_items_list_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"shopping_items_transaction_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"shopping_lists_user_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"shopping_items\",\"shopping_items_user_id_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"shopping_items\",\"shopping_items_list_id_shopping_lists_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"shopping_items\",\"shopping_items_transaction_id_transactions_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"shopping_lists\",\"shopping_lists_user_id_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"shopping_lists\",\"shopping_lists_account_id_accounts_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"shopping_lists\",\"shopping_lists_category_id_categories_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"shopping_lists\",\"shopping_lists_month_item_id_month_items_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"shopping_items\",\"shopping_items_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"shopping_lists\",\"shopping_lists_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"shopping_items\",\"shopping_items_quantity_positive\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"shopping_items\",\"shopping_items_unit_price_positive\"]"
+    }
+  ]
+}

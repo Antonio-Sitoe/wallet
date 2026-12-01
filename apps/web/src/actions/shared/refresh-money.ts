@@ -17,7 +17,6 @@ export function refreshMoney(qc: QueryClient) {
 		"debts",
 		"debt",
 		"debt-suggestions",
-		"shopping",
 		"planned",
 	]) {
 		qc.invalidateQueries({

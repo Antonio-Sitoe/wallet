@@ -43,7 +43,6 @@ A maior parte das apps de finanças regista o que já gastaste. O Wallet começa
 | **Transacções e transferências** | Filtros, etiquetas, pessoas e o mês de referência separado da data. |
 | **Metas** | Poupança com prazo e contribuição mensal, ligada ao plano. |
 | **Dívidas** | Quem deve a quem, pagamentos parciais e histórico. |
-| **Compras** | Lista de compras que lembra o último preço e regista a despesa ao comprar. |
 | **Estatísticas** | Para onde vai o dinheiro, por categoria, pessoa e etiqueta. |
 | **Assistente** | Perguntas em português sobre os teus números, respondidas só com os teus dados. |
 | **Definições** | Tema, PIN, esconder valores, notificações e atalhos configuráveis. |
