@@ -1,7 +1,10 @@
-import type {
-	OccurrenceStatus,
-	PlannedFrequency,
-	PlannedOccurrence,
+import {
+	type OccurrenceStatus,
+	type PlannedFrequency,
+	type PlannedOccurrence,
+	type PlannedStatus,
+	type Schedule,
+	weekdaysOf,
 } from "@wallet/shared";
 import type { PillTone } from "@/components/ui/pill";
 
@@ -22,8 +25,82 @@ const MONTHS = [
 
 export const FREQUENCY_LABEL: Record<PlannedFrequency, string> = {
 	once: "uma vez",
+	daily: "diário",
+	weekly: "semanal",
 	monthly: "mensal",
 	yearly: "anual",
+};
+
+export const FREQUENCY_OPTION: Record<PlannedFrequency, string> = {
+	once: "Não repetir",
+	daily: "Todos os dias",
+	weekly: "Todas as semanas",
+	monthly: "Todos os meses",
+	yearly: "Todos os anos",
+};
+
+export const UNIT: Record<
+	Exclude<PlannedFrequency, "once">,
+	[string, string]
+> = {
+	daily: ["dia", "dias"],
+	weekly: ["semana", "semanas"],
+	monthly: ["mês", "meses"],
+	yearly: ["ano", "anos"],
+};
+
+export const WEEKDAYS = [
+	{ value: 1, short: "S", label: "seg" },
+	{ value: 2, short: "T", label: "ter" },
+	{ value: 3, short: "Q", label: "qua" },
+	{ value: 4, short: "Q", label: "qui" },
+	{ value: 5, short: "S", label: "sex" },
+	{ value: 6, short: "S", label: "sáb" },
+	{ value: 0, short: "D", label: "dom" },
+] as const;
+
+const EVERY: Record<Exclude<PlannedFrequency, "once">, string> = {
+	daily: "todos os dias",
+	weekly: "todas as semanas",
+	monthly: "todos os meses",
+	yearly: "todos os anos",
+};
+
+export function describeRule(rule: Schedule) {
+	if (rule.frequency === "once") return `uma vez, a ${dateLabel(rule.startDate)}`;
+	const n = Math.max(1, rule.interval ?? 1);
+	const [one, many] = UNIT[rule.frequency];
+	let text = n === 1 ? EVERY[rule.frequency] : `a cada ${n} ${n === 1 ? one : many}`;
+	if (rule.frequency === "weekly") {
+		const days = weekdaysOf(rule);
+		const names = WEEKDAYS.filter((w) => days.includes(w.value)).map(
+			(w) => w.label,
+		);
+		text += ` às ${names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names.at(-1)}` : names[0]}`;
+	}
+	if (rule.frequency === "monthly")
+		text += rule.lastDay
+			? ", no último dia"
+			: `, no dia ${Number(rule.startDate.slice(8))}`;
+	if (rule.frequency === "yearly")
+		text += `, a ${dateLabel(rule.startDate, false)}`;
+	return text;
+}
+
+export function describeEnd(rule: Schedule) {
+	if (rule.maxOccurrences)
+		return `termina após ${rule.maxOccurrences} ${rule.maxOccurrences === 1 ? "vez" : "vezes"}`;
+	if (rule.endDate) return `termina a ${dateLabel(rule.endDate)}`;
+	return "sem data de fim";
+}
+
+export const PLANNED_STATUS_META: Record<
+	PlannedStatus,
+	{ label: string; tone: PillTone }
+> = {
+	active: { label: "activa", tone: "ok" },
+	paused: { label: "pausada", tone: "warn" },
+	ended: { label: "terminada", tone: "neutral" },
 };
 
 export const REMIND_LABEL = (days: number | null) =>

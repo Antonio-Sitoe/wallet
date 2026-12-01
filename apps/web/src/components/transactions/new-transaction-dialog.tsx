@@ -1,4 +1,9 @@
-import type { MonthItem } from "@wallet/shared";
+import {
+	addDays,
+	type MonthItem,
+	nextDueDates,
+	type PlannedFrequency,
+} from "@wallet/shared";
 import { Button } from "@wallet/ui/components/button";
 import {
 	Dialog,
@@ -14,9 +19,11 @@ import { toast } from "sonner";
 import { useAccounts } from "@/actions/accounts/use-accounts";
 import { useMonthBudget } from "@/actions/budgets/use-month-budget";
 import { useCategories } from "@/actions/categories/use-categories";
+import { useCreatePlannedPayment } from "@/actions/planned/use-create-planned-payment";
 import { useTemplates } from "@/actions/settings/use-templates";
 import { useCreateTransaction } from "@/actions/transactions/use-create-transaction";
 import { useCreateTransfer } from "@/actions/transactions/use-create-transfer";
+import { FREQUENCY_OPTION } from "@/components/planned/utils";
 import { AccountPick } from "@/components/transactions/account-pick";
 import { CategoryPicker } from "@/components/transactions/category-picker";
 import { LabelsInput } from "@/components/transactions/labels-input";
@@ -203,6 +210,8 @@ export function NewTransactionDialog({
 	const [note, setNote] = useState("");
 	const [payee, setPayee] = useState("");
 	const [labels, setLabels] = useState<string[]>([]);
+	const [repeat, setRepeat] = useState<PlannedFrequency>("once");
+	const createRule = useCreatePlannedPayment();
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [showExtras, setShowExtras] = useState(false);
 	const amountRef = useRef<HTMLFieldSetElement>(null);
@@ -225,6 +234,7 @@ export function NewTransactionDialog({
 		setNote("");
 		setPayee("");
 		setLabels([]);
+		setRepeat("once");
 		setPickerOpen(false);
 		setShowExtras(
 			!!defaults?.referenceMonth && defaults.referenceMonth !== currentMonth(),
@@ -336,7 +346,34 @@ export function NewTransactionDialog({
 			});
 		}
 		writeLast(accountId);
-		toast.success(`${meta.label} de ${money(cents)} MZN guardada`);
+		const nextDate =
+			repeat === "once"
+				? undefined
+				: nextDueDates({ frequency: repeat, startDate: date }, addDays(date, 1), 1)[0];
+		if (nextDate) {
+			await createRule.mutateAsync({
+				name:
+					note.trim() ||
+					(kind === "transfer"
+						? `${accountName(accountId)} → ${accountName(toAccountId)}`
+						: (category?.name ?? meta.label)),
+				kind,
+				amount: cents,
+				accountId,
+				toAccountId: kind === "transfer" ? toAccountId : null,
+				categoryId: kind === "transfer" ? null : categoryId || null,
+				frequency: repeat,
+				startDate: nextDate,
+				autoConfirm: true,
+				remindDays: repeat === "daily" || repeat === "weekly" ? null : 1,
+				note: note || null,
+			});
+		}
+		toast.success(
+			nextDate
+				? `${meta.label} de ${money(cents)} MZN guardada · repete ${FREQUENCY_OPTION[repeat].toLowerCase()}`
+				: `${meta.label} de ${money(cents)} MZN guardada`,
+		);
 		if (again) {
 			setExpr("");
 			setCategoryId("");
@@ -344,6 +381,7 @@ export function NewTransactionDialog({
 			setNote("");
 			setPayee("");
 			setLabels([]);
+			setRepeat("once");
 			amountRef.current?.focus();
 		} else {
 			onOpenChange(false);
@@ -688,17 +726,41 @@ export function NewTransactionDialog({
 								<span>{dateText}</span>
 								<span>{monthText}</span>
 								<span className={linkClass}>{linkText}</span>
+								{repeat !== "once" ? (
+									<span className="text-info-2">
+										↻ {FREQUENCY_OPTION[repeat].toLowerCase()}
+									</span>
+								) : null}
 								<button
 									type="button"
 									onClick={() => setShowExtras((s) => !s)}
 									aria-expanded={showExtras}
-									className="text-info-2 hover:text-info ml-auto cursor-pointer"
+									className="text-info-2 hover:text-info ml-auto cursor-pointer max-md:min-h-8"
 								>
-									{showExtras ? "− nota, data" : "+ nota, data"}
+									{showExtras ? "− nota, data, repetir" : "+ nota, data, repetir"}
 								</button>
 							</div>
 							{showExtras ? (
 								<div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+									<Field
+										label="Repetir"
+										className="col-span-full"
+										hint={
+											repeat === "once"
+												? "uma vez só"
+												: "cria esta transacção sozinha nas próximas datas · gere em Recorrentes"
+										}
+									>
+										<Select
+											value={repeat}
+											onValueChange={(value) =>
+												setRepeat(value as PlannedFrequency)
+											}
+											items={(
+												["once", "daily", "weekly", "monthly", "yearly"] as const
+											).map((f) => ({ value: f, label: FREQUENCY_OPTION[f] }))}
+										/>
+									</Field>
 									<Field label="Data">
 										<DatePicker
 											value={date}

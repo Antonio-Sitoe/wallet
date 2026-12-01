@@ -1,10 +1,12 @@
 import {
 	addDays,
-	dueDates,
+	nextDueDates,
 	type PlannedFrequency,
 	type PlannedKind,
 	type PlannedPayment,
+	type Schedule,
 	todayIso,
+	weekdayOf,
 } from "@wallet/shared";
 import { Button } from "@wallet/ui/components/button";
 import { Input } from "@wallet/ui/components/input";
@@ -16,8 +18,12 @@ import { useCreatePlannedPayment } from "@/actions/planned/use-create-planned-pa
 import { useUpdatePlannedPayment } from "@/actions/planned/use-update-planned-payment";
 import {
 	dateLabel,
-	FREQUENCY_LABEL,
+	describeEnd,
+	describeRule,
+	FREQUENCY_OPTION,
 	REMIND_LABEL,
+	UNIT,
+	WEEKDAYS,
 } from "@/components/planned/utils";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
@@ -37,6 +43,22 @@ const REMINDERS = [
 	{ value: "none", label: "Sem" },
 ] as const;
 
+const FREQUENCIES: PlannedFrequency[] = [
+	"once",
+	"daily",
+	"weekly",
+	"monthly",
+	"yearly",
+];
+
+type EndMode = "never" | "date" | "count";
+
+const KIND_LABEL: Record<PlannedKind, string> = {
+	expense: "despesa",
+	income: "receita",
+	transfer: "transferência",
+};
+
 export function PaymentDialog({
 	payment,
 	onClose,
@@ -49,8 +71,8 @@ export function PaymentDialog({
 	const create = useCreatePlannedPayment();
 	const update = useUpdatePlannedPayment();
 	const accounts = (useAccounts().data ?? []).filter((a) => !a.archived);
-	const categories = (useCategories().data ?? []).filter(
-		(c) => c.kind === "expense" && !c.archived && !c.isSystem,
+	const allCategories = (useCategories().data ?? []).filter(
+		(c) => !c.archived && !c.isSystem,
 	);
 	const [kind, setKind] = useState<PlannedKind>(payment?.kind ?? "expense");
 	const [name, setName] = useState(payment?.name ?? "");
@@ -66,6 +88,18 @@ export function PaymentDialog({
 	const [frequency, setFrequency] = useState<PlannedFrequency>(
 		payment?.frequency ?? "monthly",
 	);
+	const [interval, setEvery] = useState(String(payment?.interval ?? 1));
+	const [weekdays, setWeekdays] = useState<number[]>(payment?.weekdays ?? []);
+	const [lastDay, setLastDay] = useState(payment?.lastDay ?? false);
+	const [endMode, setEndMode] = useState<EndMode>(
+		payment?.maxOccurrences ? "count" : payment?.endDate ? "date" : "never",
+	);
+	const [endDate, setEndDate] = useState(
+		payment?.endDate ?? addDays(todayIso(), 365),
+	);
+	const [maxOccurrences, setMaxOccurrences] = useState(
+		String(payment?.maxOccurrences ?? 12),
+	);
 	const [remind, setRemind] = useState(
 		payment
 			? payment.remindDays === null
@@ -78,10 +112,16 @@ export function PaymentDialog({
 	const year = Number(startDate.slice(0, 4));
 	const planItems = usePlan(year).data?.items ?? [];
 
+	const categories = allCategories.filter((c) =>
+		kind === "income" ? c.kind === "income" : c.kind === "expense",
+	);
 	const cents = parseMoney(amount);
 	const account = accountId || accounts[0]?.id || "";
 	const xitique = accounts.find((a) => /xitique|estique/i.test(a.name));
 	const transfer = kind === "transfer";
+	const repeats = frequency !== "once";
+	const every = Math.max(1, Math.min(366, Number(interval) || 1));
+	const count = Math.max(1, Number(maxOccurrences) || 1);
 	const busy = create.isPending || update.isPending;
 	const canSubmit =
 		!!name.trim() &&
@@ -89,21 +129,50 @@ export function PaymentDialog({
 		cents > 0 &&
 		!!account &&
 		(!transfer || (!!toAccountId && toAccountId !== account)) &&
+		(endMode !== "date" || endDate >= startDate) &&
 		!busy;
 
-	const next = dueDates(
-		{ frequency, startDate },
+	const rule: Schedule = {
+		frequency,
 		startDate,
-		addDays(startDate, 800),
-	).slice(0, 4);
-	const perYear = frequency === "monthly" ? 12 : 1;
+		interval: every,
+		weekdays: frequency === "weekly" && weekdays.length ? weekdays : null,
+		lastDay: frequency === "monthly" && lastDay,
+		endDate: repeats && endMode === "date" ? endDate : null,
+		maxOccurrences: repeats && endMode === "count" ? count : null,
+	};
+	const next = nextDueDates(rule, startDate, 5);
 	const accountName = (id: string) => accounts.find((a) => a.id === id)?.name;
 	const categoryName = (id: string) => {
-		const c = categories.find((x) => x.id === id);
-		const parent = categories.find((x) => x.id === c?.parentId);
+		const c = allCategories.find((x) => x.id === id);
+		const parent = allCategories.find((x) => x.id === c?.parentId);
 		return c ? (parent ? `${parent.name} › ${c.name}` : c.name) : undefined;
 	};
 	const planItem = planItems.find((i) => i.id === planItemId);
+
+	function changeKind(next: PlannedKind) {
+		setKind(next);
+		if (next !== kind) setCategoryId("");
+		if (next === "income") setPlanItemId("");
+	}
+
+	function changeFrequency(next: PlannedFrequency) {
+		setFrequency(next);
+		if (next === "weekly" && weekdays.length === 0)
+			setWeekdays([weekdayOf(startDate)]);
+		if (!payment && (next === "daily" || next === "weekly"))
+			setAutoConfirm(true);
+	}
+
+	function toggleWeekday(day: number) {
+		setWeekdays((list) =>
+			list.includes(day)
+				? list.length > 1
+					? list.filter((d) => d !== day)
+					: list
+				: [...list, day],
+		);
+	}
 
 	function pickPlanItem(id: string) {
 		setPlanItemId(id);
@@ -125,9 +194,12 @@ export function PaymentDialog({
 		if (!name.trim()) setName("Estique / Xitique");
 	}
 
-	const summary = transfer
-		? `Ao confirmar: transferência de ${money(cents ?? 0)} MZN de ${accountName(account) ?? "—"} para ${accountName(toAccountId) ?? "—"}.`
-		: `Ao confirmar: despesa de ${money(cents ?? 0)} MZN em ${accountName(account) ?? "—"}${categoryId ? `, categoria ${categoryName(categoryId)}` : ""}.`;
+	const target = transfer
+		? `de ${accountName(account) ?? "—"} para ${accountName(toAccountId) ?? "—"}`
+		: `${kind === "income" ? "em" : "de"} ${accountName(account) ?? "—"}${categoryId ? ` · ${categoryName(categoryId)}` : ""}`;
+	const sentence = repeats
+		? `Esta ${KIND_LABEL[kind]} repete-se ${describeRule(rule)}, a começar a ${dateLabel(startDate)} · ${describeEnd(rule)}.`
+		: `Esta ${KIND_LABEL[kind]} acontece uma vez, a ${dateLabel(startDate)}.`;
 
 	return (
 		<Dialog
@@ -135,8 +207,8 @@ export function PaymentDialog({
 			onOpenChange={(open) => {
 				if (!open) onClose();
 			}}
-			title={payment ? "Editar pagamento planeado" : "Novo pagamento planeado"}
-			description="aparece em Pagamentos · confirmar cria a transacção"
+			title={payment ? "Editar recorrência" : "Nova recorrência"}
+			description="cria a transacção em cada data · automática ou por confirmar"
 			width={600}
 			footer={
 				<>
@@ -150,7 +222,7 @@ export function PaymentDialog({
 						disabled={!canSubmit}
 						isLoading={busy}
 					>
-						{payment ? "Guardar" : "Criar pagamento"}
+						{payment ? "Guardar" : "Criar recorrência"}
 					</Button>
 				</>
 			}
@@ -169,10 +241,15 @@ export function PaymentDialog({
 						toAccountId: transfer ? toAccountId : null,
 						categoryId: transfer ? null : categoryId || null,
 						frequency,
+						interval: repeats ? every : 1,
+						weekdays: rule.weekdays ?? null,
+						lastDay: rule.lastDay ?? false,
 						startDate,
+						endDate: rule.endDate ?? null,
+						maxOccurrences: rule.maxOccurrences ?? null,
 						remindDays: remind === "none" ? null : Number(remind),
 						autoConfirm,
-						planItemId: planItemId || null,
+						planItemId: kind === "income" ? null : planItemId || null,
 					};
 					const saved = payment
 						? await update.mutateAsync({ id: payment.id, ...body })
@@ -184,9 +261,10 @@ export function PaymentDialog({
 					<Segmented
 						className="flex-1"
 						value={kind}
-						onChange={setKind}
+						onChange={changeKind}
 						options={[
 							{ value: "expense", label: "Despesa" },
+							{ value: "income", label: "Receita" },
 							{ value: "transfer", label: "Transferência" },
 						]}
 					/>
@@ -200,7 +278,13 @@ export function PaymentDialog({
 				<Field label="Nome">
 					<Input
 						autoFocus
-						placeholder={transfer ? "Estique / Xitique" : "Renda da casa"}
+						placeholder={
+							transfer
+								? "Estique / Xitique"
+								: kind === "income"
+									? "Salário"
+									: "Transporte, renda…"
+						}
 						value={name}
 						onChange={(e) => setName(e.target.value)}
 					/>
@@ -214,13 +298,13 @@ export function PaymentDialog({
 							onChange={(e) => setAmount(e.target.value)}
 						/>
 					</Field>
-					<Field label={payment ? "Data de referência" : "Primeira data"}>
+					<Field label={repeats ? "Começa a" : "Data"}>
 						<DatePicker value={startDate} onChange={setStartDate} />
 					</Field>
 				</div>
 
 				<div className="grid gap-3 sm:grid-cols-2">
-					<Field label="Sai da conta">
+					<Field label={kind === "income" ? "Entra na conta" : "Sai da conta"}>
 						<Select
 							value={account}
 							onValueChange={setAccountId}
@@ -262,16 +346,142 @@ export function PaymentDialog({
 					)}
 				</div>
 
-				<Field label="Frequência">
-					<Segmented
-						value={frequency}
-						onChange={setFrequency}
-						options={(["once", "monthly", "yearly"] as const).map((f) => ({
-							value: f,
-							label: FREQUENCY_LABEL[f].replace(/^./, (c) => c.toUpperCase()),
-						}))}
+				<div className="bg-panel-2 border-line rounded-control flex flex-col gap-3 border p-3">
+					<div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+						<Field label="Repetir">
+							<Select
+								value={frequency}
+								onValueChange={(v) => changeFrequency(v as PlannedFrequency)}
+								items={FREQUENCIES.map((f) => ({
+									value: f,
+									label: FREQUENCY_OPTION[f],
+								}))}
+							/>
+						</Field>
+						{repeats ? (
+							<Field label="A cada">
+								<div className="flex items-center gap-2">
+									<Input
+										type="number"
+										inputMode="numeric"
+										min={1}
+										max={366}
+										className="w-20"
+										value={interval}
+										onChange={(e) => setEvery(e.target.value)}
+										aria-label="Intervalo"
+									/>
+									<span className="text-fg-2 text-sm">
+										{every === 1
+											? UNIT[frequency as Exclude<PlannedFrequency, "once">][0]
+											: UNIT[frequency as Exclude<PlannedFrequency, "once">][1]}
+									</span>
+								</div>
+							</Field>
+						) : null}
+					</div>
+
+					{frequency === "weekly" ? (
+						<Field label="Nos dias">
+							<div className="flex flex-wrap gap-1.5">
+								{WEEKDAYS.map((w) => {
+									const on = weekdays.includes(w.value);
+									return (
+										<button
+											key={w.value}
+											type="button"
+											aria-pressed={on}
+											aria-label={w.label}
+											onClick={() => toggleWeekday(w.value)}
+											className={`flex size-9 cursor-pointer items-center justify-center rounded-full border text-sm font-medium max-md:size-10 ${on ? "bg-money text-money-ink border-money" : "bg-canvas text-fg-2 border-line-strong"}`}
+										>
+											{w.short}
+										</button>
+									);
+								})}
+							</div>
+						</Field>
+					) : null}
+
+					{frequency === "monthly" ? (
+						<label
+							htmlFor="planned-last-day"
+							className="flex cursor-pointer items-center justify-between gap-3"
+						>
+							<span className="flex flex-col gap-0.5">
+								<span className="text-sm">No último dia do mês</span>
+								<span className="text-dim text-xs">
+									{lastDay
+										? "31 jan, 28 fev, 31 mar…"
+										: `dia ${Number(startDate.slice(8))}; nos meses mais curtos passa para o último dia`}
+								</span>
+							</span>
+							<Switch
+								id="planned-last-day"
+								checked={lastDay}
+								onCheckedChange={setLastDay}
+							/>
+						</label>
+					) : null}
+
+					{repeats ? (
+						<Field label="Termina">
+							<div className="flex flex-col gap-2">
+								<Segmented
+									value={endMode}
+									onChange={setEndMode}
+									options={[
+										{ value: "never", label: "Nunca" },
+										{ value: "date", label: "Numa data" },
+										{ value: "count", label: "Após X vezes" },
+									]}
+								/>
+								{endMode === "date" ? (
+									<DatePicker value={endDate} onChange={setEndDate} />
+								) : null}
+								{endMode === "count" ? (
+									<div className="flex items-center gap-2">
+										<Input
+											type="number"
+											inputMode="numeric"
+											min={1}
+											className="w-24"
+											value={maxOccurrences}
+											onChange={(e) => setMaxOccurrences(e.target.value)}
+											aria-label="Número de vezes"
+										/>
+										<span className="text-fg-2 text-sm">
+											{count === 1 ? "vez" : "vezes"}
+										</span>
+									</div>
+								) : null}
+							</div>
+						</Field>
+					) : null}
+				</div>
+
+				<label
+					htmlFor="planned-auto-confirm"
+					className="bg-panel-2 border-line rounded-control flex cursor-pointer items-center justify-between gap-3 border px-3 py-2.5"
+				>
+					<span className="flex flex-col gap-0.5">
+						<span className="text-sm font-medium">
+							Registar automaticamente
+						</span>
+						<span className="text-dim text-xs">
+							{autoConfirm
+								? payment?.autoConfirmFrom
+									? `cria a transacção sozinho em cada data desde ${dateLabel(payment.autoConfirmFrom)}`
+									: "cria a transacção sozinho em cada data, a partir de hoje"
+								: "cada data fica por confirmar: podes mudar o valor ou saltar"}
+						</span>
+					</span>
+					<Switch
+						id="planned-auto-confirm"
+						checked={autoConfirm}
+						onCheckedChange={setAutoConfirm}
 					/>
-				</Field>
+				</label>
 
 				<Field
 					label="Lembrete"
@@ -284,60 +494,53 @@ export function PaymentDialog({
 					/>
 				</Field>
 
-				<label
-					htmlFor="planned-auto-confirm"
-					className="bg-panel-2 border-line rounded-control flex cursor-pointer items-center justify-between gap-3 border px-3 py-2.5"
-				>
-					<span className="flex flex-col gap-0.5">
-						<span className="text-sm font-medium">
-							Confirmar automaticamente no dia
-						</span>
-						<span className="text-dim text-xs">
-							{autoConfirm
-								? payment?.autoConfirmFrom
-									? `regista sozinho cada vencimento desde ${dateLabel(payment.autoConfirmFrom)}`
-									: "regista sozinho cada vencimento a partir de hoje"
-								: "para débitos directos e valores fixos · podes desfazer"}
-						</span>
+				{kind !== "income" ? (
+					<Field
+						label={`Item do plano anual ${year}`}
+						hint={
+							planItem
+								? `confirmar marca «${planItem.name}» na lista do mês`
+								: "opcional · liga cada data à lista do mês"
+						}
+					>
+						<Select
+							value={planItemId}
+							onValueChange={pickPlanItem}
+							items={[
+								{ value: "", label: "Nenhum" },
+								...planItems.map((i) => ({
+									value: i.id,
+									label: `${i.name} · ${money(i.amount)}`,
+								})),
+							]}
+						/>
+					</Field>
+				) : null}
+
+				<div className="bg-panel-2 border-line text-fg-2 rounded-control flex flex-col gap-2 border px-3 py-2.5 text-xs leading-relaxed">
+					<span>
+						{sentence} {money(cents ?? 0)} MZN {target}.
 					</span>
-					<Switch
-						id="planned-auto-confirm"
-						checked={autoConfirm}
-						onCheckedChange={setAutoConfirm}
-					/>
-				</label>
-
-				<Field
-					label={`Item do plano anual ${year}`}
-					hint={
-						planItem
-							? `confirmar marca «${planItem.name}» na lista do mês do vencimento`
-							: "opcional · liga cada confirmação à lista do mês"
-					}
-				>
-					<Select
-						value={planItemId}
-						onValueChange={pickPlanItem}
-						items={[
-							{ value: "", label: "Nenhum" },
-							...planItems.map((i) => ({
-								value: i.id,
-								label: `${i.name} · ${money(i.amount)}`,
-							})),
-						]}
-					/>
-				</Field>
-
-				<div className="bg-panel-2 border-line text-fg-2 rounded-control border px-3 py-2.5 text-xs leading-relaxed">
-					{summary}
 					{next.length ? (
-						<span className="num text-dim mt-1.5 block text-[11px]">
-							{next.map((d) => dateLabel(d)).join(" · ")}
-							{frequency === "once"
-								? ""
-								: ` · ${money((cents ?? 0) * perYear)} MZN por ano`}
+						<ul className="flex flex-col gap-1">
+							{next.map((d) => (
+								<li
+									key={d}
+									className="num text-dim flex justify-between text-[11px]"
+								>
+									<span>{dateLabel(d)}</span>
+									<span>
+										{kind === "income" ? "+" : kind === "expense" ? "−" : ""}
+										{money(cents ?? 0)} MZN
+									</span>
+								</li>
+							))}
+						</ul>
+					) : (
+						<span className="text-warn">
+							Não há datas com estas regras.
 						</span>
-					) : null}
+					)}
 				</div>
 			</form>
 		</Dialog>

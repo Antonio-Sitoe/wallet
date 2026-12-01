@@ -18,7 +18,13 @@ import { useCallback, useMemo } from "react";
 import { PERIODS, type Period } from "@/components/transactions/utils";
 import { paths } from "@/lib/paths";
 
-export const PAYMENT_TABS = ["next", "overdue", "done", "all"] as const;
+export const PAYMENT_TABS = [
+	"next",
+	"overdue",
+	"done",
+	"all",
+	"rules",
+] as const;
 
 const ANALYTICS_PERIODS = ["month", "30d", "year"] as const;
 const STATS_PERIODS = [...ANALYTICS_PERIODS, "all"] as const;

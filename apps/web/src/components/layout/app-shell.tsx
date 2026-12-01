@@ -77,7 +77,7 @@ export const NAV = [
 	},
 	{
 		to: "/payments",
-		label: "Pagamentos",
+		label: "Recorrentes",
 		icon: CalendarCheckIcon,
 		group: "Dia a dia",
 	},

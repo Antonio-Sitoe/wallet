@@ -18,6 +18,7 @@ import { useUndoPlannedPayment } from "@/actions/planned/use-undo-planned-paymen
 import { OccurrenceRow } from "@/components/planned/occurrence-row";
 import { PaymentDetail } from "@/components/planned/payment-detail";
 import { PaymentDialog } from "@/components/planned/payment-dialog";
+import { RuleList } from "@/components/planned/rule-list";
 import {
 	GROUP_LABEL,
 	type GroupKey,
@@ -51,6 +52,16 @@ const GROUP_ORDER: GroupKey[] = [
 	"skipped",
 ];
 
+function firstOpenPerRule(list: PlannedOccurrence[]) {
+	const seen = new Set<string>();
+	return list.filter((o) => {
+		if (!isOpen(o) || o.status === "overdue") return true;
+		if (seen.has(o.paymentId)) return false;
+		seen.add(o.paymentId);
+		return true;
+	});
+}
+
 const count = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;
 
@@ -74,7 +85,7 @@ export function PaymentsPage() {
 	>(null);
 
 	const month = today.slice(0, 7);
-	const all = occurrences.data ?? [];
+	const all = firstOpenPerRule(occurrences.data ?? []);
 	const list = payments.data ?? [];
 	const go = (search: { id?: string; tab?: PaymentTab }) =>
 		navigate({ search: { id, tab, ...search } });
@@ -144,17 +155,17 @@ export function PaymentsPage() {
 
 	const newButton = (
 		<Button variant="primary" onClick={() => setEditing({ kind: "new" })}>
-			<PlusIcon className="size-3.5" strokeWidth={2.6} /> Novo pagamento
+			<PlusIcon className="size-3.5" strokeWidth={2.6} /> Nova recorrência
 		</Button>
 	);
 
 	return (
 		<>
-			<PageHeader crumb={["pagamentos"]}>{newButton}</PageHeader>
+			<PageHeader crumb={["recorrentes"]}>{newButton}</PageHeader>
 			<Page>
 				<PageTitle
-					title="Pagamentos planeados"
-					meta="renda, escola, Xitique e o que se repete · confirmar cria a transacção e marca o item da lista do mês"
+					title="Transacções recorrentes"
+					meta="transporte, renda, salário, Xitique · cada data cria a transacção, sozinha ou depois de confirmares"
 				/>
 				{payments.error ? <ErrorNote error={payments.error} /> : null}
 				{occurrences.error ? <ErrorNote error={occurrences.error} /> : null}
@@ -162,10 +173,11 @@ export function PaymentsPage() {
 				{payments.isPending || occurrences.isPending ? (
 					<Skeleton className="h-64" />
 				) : list.length === 0 ? (
-					<EmptyState title="Sem pagamentos planeados" actions={newButton}>
-						Regista o que pagas todos os meses ou todos os anos: renda,
-						propinas, internet, seguro. O Estique / Xitique entra como
-						transferência mensal para a conta Xitique (Poupança).
+					<EmptyState title="Sem transacções recorrentes" actions={newButton}>
+						Regista o que se repete: transporte todos os dias, mercado todas
+						as semanas, renda e salário todos os meses, seguro todos os anos.
+						O Estique / Xitique entra como transferência mensal para a conta
+						Xitique (Poupança).
 					</EmptyState>
 				) : (
 					<>
@@ -215,8 +227,17 @@ export function PaymentsPage() {
 										},
 										{ value: "done", label: `Pagos · ${done.length}` },
 										{ value: "all", label: `Todos · ${all.length}` },
+										{ value: "rules", label: `Regras · ${list.length}` },
 									]}
 								/>
+								{tab === "rules" ? (
+									<RuleList
+										rules={list}
+										selectedId={id}
+										routeOf={routeOf}
+										onSelect={(ruleId) => go({ id: ruleId })}
+									/>
+								) : (
 								<Card className="overflow-hidden">
 									{groups.length === 0 ? (
 										<p className="text-dim px-3.5 py-9 text-center">
@@ -258,6 +279,7 @@ export function PaymentsPage() {
 										</div>
 									))}
 								</Card>
+								)}
 							</section>
 
 							{selected ? (

@@ -127,7 +127,7 @@ export const router = createBrowserRouter([
 					},
 					{
 						path: paths.payments,
-						handle: { title: "Pagamentos" },
+						handle: { title: "Recorrentes" },
 						lazy: page(
 							() => import("@/pages/private/payments-page"),
 							"PaymentsPage",

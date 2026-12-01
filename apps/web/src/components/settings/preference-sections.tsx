@@ -201,9 +201,9 @@ const NOTIFICATIONS: {
 }[] = [
 	{
 		key: "upcomingPayments",
-		title: "Pagamentos planeados",
+		title: "Transacções recorrentes",
 		description:
-			"Pagamentos planeados com lembrete: antes da data, no dia e enquanto estiverem atrasados.",
+			"Recorrentes com lembrete: antes da data, no dia e enquanto estiverem atrasadas.",
 	},
 	{
 		key: "unpaidItems",

@@ -3,12 +3,16 @@ import { Button } from "@wallet/ui/components/button";
 import { XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useDeletePlannedPayment } from "@/actions/planned/use-delete-planned-payment";
+import { usePlannedLifecycle } from "@/actions/planned/use-planned-lifecycle";
 import { useSkipPlannedPayment } from "@/actions/planned/use-skip-planned-payment";
 import { useUpdatePlannedPayment } from "@/actions/planned/use-update-planned-payment";
 import {
 	dateLabel,
+	describeEnd,
+	describeRule,
 	FREQUENCY_LABEL,
 	isOpen,
+	PLANNED_STATUS_META,
 	REMIND_LABEL,
 	statusMeta,
 } from "@/components/planned/utils";
@@ -54,14 +58,29 @@ export function PaymentDetail({
 	const skip = useSkipPlannedPayment();
 	const update = useUpdatePlannedPayment();
 	const remove = useDeletePlannedPayment();
+	const lifecycle = usePlannedLifecycle();
+	const ruleStatus = PLANNED_STATUS_META[payment.status];
+	const paused = payment.status === "paused";
 	const next = occurrences.find(isOpen);
 	const upcoming = occurrences.filter(isOpen).slice(0, 4);
 	const history = occurrences.filter((o) => !isOpen(o)).reverse();
 	const status = next ? statusMeta(next) : null;
-	const frequency =
-		payment.frequency === "once"
-			? `uma vez · ${dateLabel(payment.startDate)}`
-			: `${FREQUENCY_LABEL[payment.frequency]} · dia ${Number(payment.startDate.slice(8))}`;
+	const frequency = describeRule(payment);
+	const sign =
+		payment.kind === "income" ? "+" : payment.kind === "expense" ? "−" : "";
+
+	async function endRule() {
+		const ok = await confirm({
+			title: `Terminar ${payment.name}?`,
+			description:
+				"Deixa de criar transacções. As que já foram registadas ficam nas Transacções.",
+			confirmLabel: "Terminar",
+			destructive: true,
+		});
+		if (!ok) return;
+		await lifecycle.mutateAsync({ id: payment.id, action: "end" });
+		toast.success(`${payment.name} terminada`);
+	}
 
 	async function removePayment() {
 		const ok = await confirm({
@@ -86,13 +105,18 @@ export function PaymentDetail({
 					<div className="flex flex-col gap-1">
 						<Label>
 							{payment.kind === "transfer"
-								? "transferência planeada"
-								: "despesa planeada"}
+								? "transferência recorrente"
+								: payment.kind === "income"
+									? "receita recorrente"
+									: "despesa recorrente"}
 						</Label>
 						<h2 className="text-xl font-semibold">{payment.name}</h2>
 					</div>
 					<div className="flex items-center gap-2">
-						{status ? <Pill tone={status.tone}>{status.label}</Pill> : null}
+						<Pill tone={ruleStatus.tone}>{ruleStatus.label}</Pill>
+						{status && !paused ? (
+							<Pill tone={status.tone}>{status.label}</Pill>
+						) : null}
 						<Button
 							variant="quiet"
 							size="icon-sm"
@@ -109,7 +133,7 @@ export function PaymentDetail({
 						<span className="num text-[22px]">{money(payment.amount)}</span>
 					</div>
 					<div className="flex flex-col gap-1">
-						<Label>vence</Label>
+						<Label>próxima</Label>
 						<span
 							className={
 								next?.status === "overdue"
@@ -117,13 +141,16 @@ export function PaymentDetail({
 									: "num text-[22px]"
 							}
 						>
-							{next ? dateLabel(next.dueDate, false) : "—"}
+							{paused ? "pausada" : next ? dateLabel(next.dueDate, false) : "—"}
 						</span>
 					</div>
 				</div>
 				<div className="bg-line border-line rounded-control grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-px overflow-hidden border">
 					<Info label="conta">{route}</Info>
-					<Info label="frequência">{frequency}</Info>
+					<Info label="repete">{frequency}</Info>
+					<Info label="começa · termina">
+						{dateLabel(payment.startDate)} · {describeEnd(payment)}
+					</Info>
 					<Info label="item do plano">{payment.planItemName ?? "nenhum"}</Info>
 					<Info label="lembrete">{REMIND_LABEL(payment.remindDays)}</Info>
 					<Info label="confirmação">
@@ -139,7 +166,7 @@ export function PaymentDetail({
 					</p>
 				) : null}
 				<div className="flex flex-wrap gap-2">
-					{next ? (
+					{next && !paused ? (
 						<Button
 							variant="primary"
 							disabled={busy}
@@ -149,7 +176,7 @@ export function PaymentDetail({
 							{dateLabel(next.dueDate, false)}
 						</Button>
 					) : null}
-					{next ? (
+					{next && !paused ? (
 						<Button
 							variant="neutral"
 							isLoading={skip.isPending}
@@ -167,14 +194,37 @@ export function PaymentDetail({
 					<Button variant="neutral" onClick={onEdit}>
 						Editar
 					</Button>
-					<Button
-						variant="neutral"
-						onClick={() =>
-							update.mutate({ id: payment.id, archived: !payment.archived })
-						}
-					>
-						{payment.archived ? "Desarquivar" : "Arquivar"}
-					</Button>
+					{payment.status !== "ended" ? (
+						<Button
+							variant="neutral"
+							isLoading={lifecycle.isPending}
+							onClick={async () => {
+								await lifecycle.mutateAsync({
+									id: payment.id,
+									action: paused ? "resume" : "pause",
+								});
+								toast.success(
+									paused
+										? `${payment.name} retomada`
+										: `${payment.name} pausada`,
+								);
+							}}
+						>
+							{paused ? "Retomar" : "Pausar"}
+						</Button>
+					) : null}
+					{payment.archived ? (
+						<Button
+							variant="neutral"
+							onClick={() => update.mutate({ id: payment.id, archived: false })}
+						>
+							Reactivar
+						</Button>
+					) : payment.status !== "ended" ? (
+						<Button variant="neutral" onClick={endRule}>
+							Terminar
+						</Button>
+					) : null}
 					<Button variant="danger" onClick={removePayment}>
 						Apagar
 					</Button>
@@ -236,7 +286,7 @@ export function PaymentDetail({
 						</span>
 						<span className="num text-dim">
 							{o.status === "paid"
-								? `−${money(o.paidAmount ?? o.amount)}`
+								? `${sign}${money(o.paidAmount ?? o.amount)}`
 								: "—"}
 						</span>
 					</div>
