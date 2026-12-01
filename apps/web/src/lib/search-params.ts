@@ -97,7 +97,6 @@ const SEARCH = {
 	payments: { id, tab: parseAsStringLiteral(PAYMENT_TABS) },
 	plan: { year: parseAsYear },
 	import: { id, sheet: parseAsString },
-	shopping: { id, archived },
 	categories: { id },
 	assistant: { id },
 } satisfies Record<string, UseQueryStatesKeysMap>;

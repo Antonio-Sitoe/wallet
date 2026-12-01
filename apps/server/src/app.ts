@@ -17,7 +17,6 @@ import { createPlannedModule } from "./modules/planned";
 import { startPlannedJobs } from "./modules/planned/planned.jobs";
 import { createSearchModule } from "./modules/search";
 import { createSettingsModule } from "./modules/settings";
-import { createShoppingModule } from "./modules/shopping";
 import { createTransactionsModule } from "./modules/transactions";
 import { createWhatsappModule, type WhatsappConfig } from "./modules/whatsapp";
 import { errorHandler } from "./shared/errors/error-handler";
@@ -174,19 +173,6 @@ export function buildModules(
 		},
 		transactions: transactions.service,
 	});
-	const shopping = createShoppingModule(db, {
-		accounts: {
-			assertOwned: (userId, ids) => accounts.service.assertOwned(userId, ids),
-		},
-		categories: {
-			assertOwned: (userId, ids) => categories.service.assertOwned(userId, ids),
-		},
-		budgets: {
-			assertMonthItemOwned: (userId, id) =>
-				budgets!.service.assertMonthItemOwned(userId, id),
-		},
-		transactions: transactions.service,
-	});
 	const search = createSearchModule({
 		accounts: {
 			list: (userId) =>
@@ -237,7 +223,6 @@ export function buildModules(
 		accounts,
 		categories,
 		transactions,
-		shopping,
 		planned,
 		budgets,
 		imports,

@@ -9,6 +9,5 @@ export * from "./goals";
 export * from "./imports";
 export * from "./planned";
 export * from "./settings";
-export * from "./shopping";
 export * from "./transactions";
 export * from "./whatsapp";

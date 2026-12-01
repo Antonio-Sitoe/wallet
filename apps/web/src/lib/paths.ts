@@ -12,7 +12,6 @@ export const paths = {
 	payments: "/payments",
 	plan: "/plan",
 	import: "/import",
-	shopping: "/shopping",
 	categories: "/categories",
 	assistant: "/assistant",
 } as const;

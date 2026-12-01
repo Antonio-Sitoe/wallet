@@ -147,14 +147,6 @@ export const router = createBrowserRouter([
 						),
 					},
 					{
-						path: paths.shopping,
-						handle: { title: "Compras" },
-						lazy: page(
-							() => import("@/pages/private/shopping-page"),
-							"ShoppingPage",
-						),
-					},
-					{
 						path: paths.categories,
 						handle: { title: "Categorias" },
 						lazy: page(
