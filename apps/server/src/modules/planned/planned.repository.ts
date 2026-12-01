@@ -5,7 +5,18 @@ import {
 	plannedPayments,
 } from "@wallet/db/schema/planned";
 import { transactions, transfers } from "@wallet/db/schema/transactions";
-import { and, asc, eq, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	ne,
+	or,
+} from "drizzle-orm";
 
 import type { UpdatePlannedPaymentInput } from "./planned.schema";
 import type {
@@ -52,8 +63,9 @@ export class PlannedRepository {
 					isNotNull(plannedPayments.autoConfirmFrom),
 					eq(plannedPayments.archived, false),
 					isNotNull(plannedPayments.accountId),
+					isNull(plannedPayments.pausedAt),
 					or(
-						eq(plannedPayments.kind, "expense"),
+						ne(plannedPayments.kind, "transfer"),
 						isNotNull(plannedPayments.toAccountId),
 					),
 				),
@@ -74,6 +86,7 @@ export class PlannedRepository {
 		id: string,
 		input: Omit<UpdatePlannedPaymentInput, "autoConfirm"> & {
 			autoConfirmFrom?: string | null;
+			pausedAt?: string | null;
 		},
 	) {
 		await this.db.update(plannedPayments).set(input).where(owned(userId, id));

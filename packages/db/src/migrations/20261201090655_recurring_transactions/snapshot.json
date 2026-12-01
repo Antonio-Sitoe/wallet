@@ -1,0 +1,293 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0e83d332-4353-4ef7-9049-2c4596bf5e85",
+  "prevIds": [
+    "857f2b15-6e14-403b-b95e-98431071f19f"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "planned_frequency"
+      ],
+      "writes": [
+        "s|enum|public.planned_frequency"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "planned_kind"
+      ],
+      "writes": [
+        "s|enum|public.planned_kind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "planned_payments",
+        "interval"
+      ],
+      "writes": [
+        "s|col|public.planned_payments.interval",
+        "n|col|public.planned_payments.interval",
+        "e|col|public.planned_payments.interval"
+      ],
+      "reads": [
+        "n|tbl|public.planned_payments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "planned_payments",
+        "weekdays"
+      ],
+      "writes": [
+        "s|col|public.planned_payments.weekdays",
+        "n|col|public.planned_payments.weekdays",
+        "e|col|public.planned_payments.weekdays"
+      ],
+      "reads": [
+        "n|tbl|public.planned_payments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "planned_payments",
+        "last_day"
+      ],
+      "writes": [
+        "s|col|public.planned_payments.last_day",
+        "n|col|public.planned_payments.last_day",
+        "e|col|public.planned_payments.last_day"
+      ],
+      "reads": [
+        "n|tbl|public.planned_payments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "planned_payments",
+        "max_occurrences"
+      ],
+      "writes": [
+        "s|col|public.planned_payments.max_occurrences",
+        "n|col|public.planned_payments.max_occurrences",
+        "e|col|public.planned_payments.max_occurrences"
+      ],
+      "reads": [
+        "n|tbl|public.planned_payments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "planned_payments",
+        "paused_at"
+      ],
+      "writes": [
+        "s|col|public.planned_payments.paused_at",
+        "n|col|public.planned_payments.paused_at",
+        "e|col|public.planned_payments.paused_at"
+      ],
+      "reads": [
+        "n|tbl|public.planned_payments",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "planned_payments"
+      ],
+      "writes": [
+        "s|ck|public.planned_payments.planned_payments_interval_positive",
+        "n|ck|public.planned_payments.planned_payments_interval_positive",
+        "e|ck|public.planned_payments.planned_payments_interval_positive",
+        "n|con|public.planned_payments.planned_payments_interval_positive"
+      ],
+      "reads": [
+        "n|tbl|public.planned_payments",
+        "n|sch|public",
+        "n|col|public.planned_payments.interval"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "planned_payments"
+      ],
+      "writes": [
+        "s|ck|public.planned_payments.planned_payments_max_occurrences_positive",
+        "n|ck|public.planned_payments.planned_payments_max_occurrences_positive",
+        "e|ck|public.planned_payments.planned_payments_max_occurrences_positive",
+        "n|con|public.planned_payments.planned_payments_max_occurrences_positive"
+      ],
+      "reads": [
+        "n|tbl|public.planned_payments",
+        "n|sch|public",
+        "n|col|public.planned_payments.max_occurrences"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planned_payments",
+        "name": "interval",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planned_payments",
+        "name": "weekdays",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planned_payments",
+        "name": "last_day",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planned_payments",
+        "name": "max_occurrences",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planned_payments",
+        "name": "paused_at",
+        "type": "varchar(10)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planned_payments",
+        "name": "planned_payments_interval_positive",
+        "value": "\"interval\" >= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "planned_payments",
+        "name": "planned_payments_max_occurrences_positive",
+        "value": "\"max_occurrences\" is null or \"max_occurrences\" >= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"planned_frequency\"]",
+      "set": {
+        "values": [
+          "once",
+          "daily",
+          "weekly",
+          "monthly",
+          "yearly"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"planned_kind\"]",
+      "set": {
+        "values": [
+          "expense",
+          "income",
+          "transfer"
+        ]
+      }
+    }
+  ]
+}

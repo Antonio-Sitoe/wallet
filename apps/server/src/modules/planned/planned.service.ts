@@ -3,6 +3,9 @@ import {
 	daysBetween,
 	dueDates,
 	formatMZN,
+	isFinished,
+	nextDueDates,
+	type PlannedStatus,
 	todayIso,
 } from "@wallet/shared";
 
@@ -33,7 +36,19 @@ const DUE_SOON_DAYS = 7;
 const OVERDUE_LOOKBACK_DAYS = 90;
 const OVERDUE_REMINDER_DAYS = 3;
 
-const toPayment = (row: PlannedPaymentWithPlan): PlannedPayment => ({
+export function statusOfPayment(
+	row: PlannedPaymentWithPlan,
+	today: string,
+): PlannedStatus {
+	if (row.archived || isFinished(row, today)) return "ended";
+	if (row.pausedAt) return "paused";
+	return "active";
+}
+
+const toPayment = (
+	row: PlannedPaymentWithPlan,
+	today = todayIso(),
+): PlannedPayment => ({
 	id: row.id,
 	name: row.name,
 	kind: row.kind,
@@ -42,8 +57,18 @@ const toPayment = (row: PlannedPaymentWithPlan): PlannedPayment => ({
 	toAccountId: row.toAccountId,
 	categoryId: row.categoryId,
 	frequency: row.frequency,
+	interval: row.interval,
+	weekdays: row.weekdays,
+	lastDay: row.lastDay,
 	startDate: row.startDate,
 	endDate: row.endDate,
+	maxOccurrences: row.maxOccurrences,
+	pausedAt: row.pausedAt,
+	status: statusOfPayment(row, today),
+	nextDueDate:
+		row.archived || row.pausedAt
+			? null
+			: (nextDueDates(row, today, 1)[0] ?? null),
 	remindDays: row.remindDays,
 	autoConfirm: row.autoConfirmFrom !== null,
 	autoConfirmFrom: row.autoConfirmFrom,
@@ -92,6 +117,23 @@ export function reminderTitle(name: string, dueDate: string, today: string) {
 	return `${name} vence dentro de ${plural(days, "dia", "dias")}`;
 }
 
+function ruleFields(rule: {
+	frequency: PlannedPaymentWithPlan["frequency"];
+	interval: number;
+	weekdays: number[] | null;
+	lastDay: boolean;
+}) {
+	return {
+		frequency: rule.frequency,
+		interval: rule.frequency === "once" ? 1 : rule.interval,
+		weekdays:
+			rule.frequency === "weekly" && rule.weekdays?.length
+				? [...new Set(rule.weekdays)].sort((a, b) => a - b)
+				: null,
+		lastDay: rule.frequency === "monthly" && rule.lastDay,
+	};
+}
+
 export class PlannedService {
 	constructor(
 		private readonly repository: PlannedRepository,
@@ -102,7 +144,9 @@ export class PlannedService {
 		userId: string,
 		options: { includeArchived: boolean },
 	): Promise<PlannedPayment[]> {
-		return (await this.repository.list(userId, options)).map(toPayment);
+		return (await this.repository.list(userId, options)).map((row) =>
+			toPayment(row),
+		);
 	}
 
 	async get(userId: string, id: string): Promise<PlannedPayment> {
@@ -122,10 +166,16 @@ export class PlannedService {
 			accountId: input.accountId,
 			toAccountId:
 				input.kind === "transfer" ? (input.toAccountId ?? null) : null,
-			categoryId: input.kind === "expense" ? (input.categoryId ?? null) : null,
-			frequency: input.frequency ?? "monthly",
+			categoryId: input.kind !== "transfer" ? (input.categoryId ?? null) : null,
+			...ruleFields({
+				frequency: input.frequency ?? "monthly",
+				interval: input.interval ?? 1,
+				weekdays: input.weekdays ?? null,
+				lastDay: input.lastDay ?? false,
+			}),
 			startDate: input.startDate,
 			endDate: input.endDate ?? null,
+			maxOccurrences: input.maxOccurrences ?? null,
 			remindDays: input.remindDays === undefined ? 1 : input.remindDays,
 			autoConfirmFrom: input.autoConfirm ? todayIso() : null,
 			planItemId: input.planItemId ?? null,
@@ -153,8 +203,22 @@ export class PlannedService {
 			);
 		await this.assertRefs(userId, input);
 		const { autoConfirm, ...rest } = input;
+		const rule =
+			input.frequency !== undefined ||
+			input.interval !== undefined ||
+			input.weekdays !== undefined ||
+			input.lastDay !== undefined
+				? ruleFields({
+						frequency: input.frequency ?? current.frequency,
+						interval: input.interval ?? current.interval,
+						weekdays:
+							input.weekdays === undefined ? current.weekdays : input.weekdays,
+						lastDay: input.lastDay ?? current.lastDay,
+					})
+				: {};
 		await this.repository.update(userId, id, {
 			...rest,
+			...rule,
 			...(autoConfirm === undefined
 				? {}
 				: {
@@ -162,7 +226,52 @@ export class PlannedService {
 							? (current.autoConfirmFrom ?? todayIso())
 							: null,
 					}),
-			...(kind === "expense" ? { toAccountId: null } : { categoryId: null }),
+			...(kind !== "transfer" ? { toAccountId: null } : { categoryId: null }),
+		});
+		return this.get(userId, id);
+	}
+
+	async pause(userId: string, id: string): Promise<PlannedPayment> {
+		const current = await this.find(userId, id);
+		if (current.archived)
+			throw conflict("PAYMENT_ARCHIVED", "Esta recorrência já terminou");
+		if (!current.pausedAt)
+			await this.repository.update(userId, id, { pausedAt: todayIso() });
+		return this.get(userId, id);
+	}
+
+	async resume(userId: string, id: string): Promise<PlannedPayment> {
+		const current = await this.find(userId, id);
+		if (!current.pausedAt) return this.get(userId, id);
+		const today = todayIso();
+		const since = [current.pausedAt, addDays(today, -OVERDUE_LOOKBACK_DAYS)]
+			.sort()
+			.at(-1)!;
+		const yesterday = addDays(today, -1);
+		if (since <= yesterday) {
+			const missed = dueDates(current, since, yesterday);
+			const touched = new Set(
+				(await this.repository.events(userId, [id], since, yesterday)).map(
+					(e) => e.dueDate,
+				),
+			);
+			for (const dueDate of missed.filter((d) => !touched.has(d)))
+				await this.repository.insertEvent({
+					userId,
+					paymentId: id,
+					dueDate,
+					status: "skipped",
+				});
+		}
+		await this.repository.update(userId, id, { pausedAt: null });
+		return this.get(userId, id);
+	}
+
+	async end(userId: string, id: string): Promise<PlannedPayment> {
+		await this.find(userId, id);
+		await this.repository.update(userId, id, {
+			archived: true,
+			pausedAt: null,
 		});
 		return this.get(userId, id);
 	}
@@ -225,6 +334,8 @@ export class PlannedService {
 		const payment = await this.find(userId, id);
 		if (payment.archived)
 			throw conflict("PAYMENT_ARCHIVED", "Este pagamento está arquivado");
+		if (payment.pausedAt && input.dueDate >= payment.pausedAt)
+			throw conflict("PAYMENT_PAUSED", "Esta recorrência está pausada");
 		this.assertDue(payment, input.dueDate);
 		const accountId = input.accountId ?? payment.accountId;
 		if (!accountId)
@@ -269,7 +380,8 @@ export class PlannedService {
 			} else {
 				const tx = await this.deps.transactions.create(userId, {
 					...common,
-					type: "expense",
+					monthItemId: payment.kind === "income" ? null : common.monthItemId,
+					type: payment.kind === "income" ? "income" : "expense",
 					accountId,
 					categoryId: payment.categoryId,
 				});
@@ -441,9 +553,6 @@ export class PlannedService {
 		to: string,
 		today: string,
 	): Promise<PlannedOccurrence[]> {
-		const dated = payments.flatMap((payment) =>
-			dueDates(payment, from, to).map((dueDate) => ({ payment, dueDate })),
-		);
 		const events = await this.repository.events(
 			userId,
 			payments.map((p) => p.id),
@@ -452,6 +561,16 @@ export class PlannedService {
 		);
 		const byKey = new Map(
 			events.map((e) => [`${e.paymentId}|${e.dueDate}`, e]),
+		);
+		const dated = payments.flatMap((payment) =>
+			dueDates(payment, from, to)
+				.filter(
+					(dueDate) =>
+						!payment.pausedAt ||
+						dueDate < payment.pausedAt ||
+						byKey.has(`${payment.id}|${dueDate}`),
+				)
+				.map((dueDate) => ({ payment, dueDate })),
 		);
 		const planItemIds = [
 			...new Set(payments.flatMap((p) => (p.planItemId ? [p.planItemId] : []))),

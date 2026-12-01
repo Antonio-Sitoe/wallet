@@ -54,6 +54,21 @@ export class PlannedController {
 		);
 	};
 
+	pause = async (req: FastifyRequest) => {
+		const { id } = parse(idParams, req.params);
+		return this.service.pause(req.userId, id);
+	};
+
+	resume = async (req: FastifyRequest) => {
+		const { id } = parse(idParams, req.params);
+		return this.service.resume(req.userId, id);
+	};
+
+	end = async (req: FastifyRequest) => {
+		const { id } = parse(idParams, req.params);
+		return this.service.end(req.userId, id);
+	};
+
 	remove = async (req: FastifyRequest, reply: FastifyReply) => {
 		const { id } = parse(idParams, req.params);
 		await this.service.remove(req.userId, id);

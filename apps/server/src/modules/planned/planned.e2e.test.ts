@@ -1,4 +1,5 @@
 import { user } from "@wallet/db/schema/auth";
+import { addDays, todayIso } from "@wallet/shared";
 import { like, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -357,6 +358,132 @@ describe.runIf(dbUp)("planned payments", () => {
 			accountId: xitique,
 		});
 		expect(r.status).toBe(422);
+	});
+
+	it("an income repeats monthly and confirms as an income", async () => {
+		const salary = (
+			await me("POST", "/planned-payments", {
+				name: "Salário",
+				kind: "income",
+				amount: 8_000_000,
+				accountId: bank,
+				startDate: "2026-12-25",
+			})
+		).body;
+		expect(salary).toMatchObject({ kind: "income", status: "active" });
+		const paid = await me("POST", `/planned-payments/${salary.id}/confirm`, {
+			dueDate: "2026-12-25",
+		});
+		expect(paid.status).toBe(201);
+		const tx = (await me("GET", `/transactions/${paid.body.transactionId}`))
+			.body;
+		expect(tx.type).toBe("income");
+		expect(tx.amount).toBeGreaterThan(0);
+	});
+
+	it("a daily rule is created automatically for every day, once", async () => {
+		const bus = (
+			await me("POST", "/planned-payments", {
+				name: "Transporte diário",
+				kind: "expense",
+				amount: 10_000,
+				accountId: bank,
+				frequency: "daily",
+				startDate: "2032-01-01",
+				autoConfirm: true,
+			})
+		).body;
+		const planned = buildModules(db).planned.service;
+		const ours = (r: { confirmed: { paymentId: string; dueDate: string }[] }) =>
+			r.confirmed.filter((c) => c.paymentId === bus.id).map((c) => c.dueDate);
+		expect(ours(await planned.autoConfirmDue("2032-01-04"))).toEqual([
+			"2032-01-01",
+			"2032-01-02",
+			"2032-01-03",
+			"2032-01-04",
+		]);
+		expect(ours(await planned.autoConfirmDue("2032-01-04"))).toEqual([]);
+	});
+
+	it("a weekly rule lists only the chosen weekdays", async () => {
+		const food = (
+			await me("POST", "/planned-payments", {
+				name: "Mercado",
+				kind: "expense",
+				amount: 50_000,
+				accountId: bank,
+				frequency: "weekly",
+				weekdays: [5, 1],
+				startDate: "2026-11-30",
+			})
+		).body;
+		expect(food.weekdays).toEqual([1, 5]);
+		expect((await occurrences(food.id)).map((o) => o.dueDate).slice(0, 4)).toEqual(
+			["2026-11-30", "2026-12-04", "2026-12-07", "2026-12-11"],
+		);
+	});
+
+	it("stops after the chosen number of occurrences", async () => {
+		const loan = (
+			await me("POST", "/planned-payments", {
+				name: "Prestação",
+				kind: "expense",
+				amount: 300_000,
+				accountId: bank,
+				startDate: "2026-11-05",
+				maxOccurrences: 2,
+			})
+		).body;
+		expect((await occurrences(loan.id)).map((o) => o.dueDate)).toEqual([
+			"2026-11-05",
+			"2026-12-05",
+		]);
+	});
+
+	it("pausing hides the coming dates and blocks confirming until resumed", async () => {
+		const today = todayIso();
+		const rule = (
+			await me("POST", "/planned-payments", {
+				name: "Pão",
+				kind: "expense",
+				amount: 5_000,
+				accountId: bank,
+				frequency: "daily",
+				startDate: today,
+			})
+		).body;
+		const window = `from=${today}&to=${addDays(today, 3)}&today=${today}`;
+		const dates = async () =>
+			(await me("GET", `/planned-payments/occurrences?${window}`)).body.filter(
+				(o: { paymentId: string }) => o.paymentId === rule.id,
+			).length;
+		expect(await dates()).toBe(4);
+		const paused = await me("POST", `/planned-payments/${rule.id}/pause`);
+		expect(paused.body).toMatchObject({ status: "paused", nextDueDate: null });
+		expect(await dates()).toBe(0);
+		const blocked = await me("POST", `/planned-payments/${rule.id}/confirm`, {
+			dueDate: today,
+		});
+		expect(blocked.status).toBe(409);
+		const resumed = await me("POST", `/planned-payments/${rule.id}/resume`);
+		expect(resumed.body).toMatchObject({ status: "active", nextDueDate: today });
+		expect(await dates()).toBe(4);
+	});
+
+	it("ending a rule stops it and hides it from the list", async () => {
+		const rule = (
+			await me("POST", "/planned-payments", {
+				name: "Ginásio",
+				kind: "expense",
+				amount: 150_000,
+				accountId: bank,
+				startDate: "2026-12-20",
+			})
+		).body;
+		const ended = await me("POST", `/planned-payments/${rule.id}/end`);
+		expect(ended.body.status).toBe("ended");
+		const list = (await me("GET", "/planned-payments")).body as { id: string }[];
+		expect(list.some((p) => p.id === rule.id)).toBe(false);
 	});
 
 	it("deleting a payment keeps its transactions", async () => {

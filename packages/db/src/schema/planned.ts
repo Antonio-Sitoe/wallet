@@ -20,10 +20,16 @@ import { planItems } from "./budgets";
 import { categories } from "./categories";
 import { transactions, transfers } from "./transactions";
 
-export const plannedKind = pgEnum("planned_kind", ["expense", "transfer"]);
+export const plannedKind = pgEnum("planned_kind", [
+	"expense",
+	"income",
+	"transfer",
+]);
 
 export const plannedFrequency = pgEnum("planned_frequency", [
 	"once",
+	"daily",
+	"weekly",
 	"monthly",
 	"yearly",
 ]);
@@ -59,8 +65,13 @@ export const plannedPayments = pgTable(
 			onDelete: "set null",
 		}),
 		frequency: plannedFrequency("frequency").notNull(),
+		interval: integer("interval").notNull().default(1),
+		weekdays: integer("weekdays").array(),
+		lastDay: boolean("last_day").notNull().default(false),
 		startDate: varchar("start_date", { length: 10 }).notNull(),
 		endDate: varchar("end_date", { length: 10 }),
+		maxOccurrences: integer("max_occurrences"),
+		pausedAt: varchar("paused_at", { length: 10 }),
 		remindDays: integer("remind_days"),
 		autoConfirmFrom: varchar("auto_confirm_from", { length: 10 }),
 		planItemId: uuid("plan_item_id").references(() => planItems.id, {
@@ -82,6 +93,11 @@ export const plannedPayments = pgTable(
 			.on(t.autoConfirmFrom)
 			.where(sql`${t.autoConfirmFrom} is not null`),
 		check("planned_payments_amount_positive", sql`${t.amount} > 0`),
+		check("planned_payments_interval_positive", sql`${t.interval} >= 1`),
+		check(
+			"planned_payments_max_occurrences_positive",
+			sql`${t.maxOccurrences} is null or ${t.maxOccurrences} >= 1`,
+		),
 		check(
 			"planned_payments_dates_format",
 			sql`${t.startDate} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' and (${t.endDate} is null or ${t.endDate} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')`,
