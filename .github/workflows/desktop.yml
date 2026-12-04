@@ -64,7 +64,7 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: Wallet ${{ github.ref_name }}
           releaseBody: Descarrega o instalador do teu sistema em baixo.
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
 
       - uses: actions/upload-artifact@v4
